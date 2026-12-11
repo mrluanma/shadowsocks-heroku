@@ -1,4 +1,5 @@
 import {Transform} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
 
 export function inetNtoa(family, buf) {
   if (family === 4) return buf[0] + '.' + buf[1] + '.' + buf[2] + '.' + buf[3];
@@ -30,6 +31,13 @@ export async function readChunk(stream) {
       stream.once('error', done);
     });
   }
+}
+
+export function pipeLogged(tag, ...streams) {
+  pipeline(...streams).catch((e) => {
+    if (e.name !== 'AbortError') console.error(`${tag}: ${e}`);
+    for (const s of streams) s.destroy();
+  });
 }
 
 export function createTransform(withFn) {

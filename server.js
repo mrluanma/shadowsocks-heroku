@@ -4,8 +4,7 @@ import http from 'http';
 import {WebSocketServer, createWebSocketStream} from 'ws';
 import parseArgs from 'minimist';
 import {Encryptor, deriveMasterKey} from './encrypt.js';
-import {inetNtoa, createTransform, readChunk} from './utils.js';
-import {pipeline} from 'node:stream/promises';
+import {inetNtoa, readChunk, pipeLogged} from './utils.js';
 
 const options = {
   alias: {
@@ -70,9 +69,8 @@ wsserver.on('connection', async (ws) => {
   ws.on('error', (err) => console.error(`server: ${err}`));
 
   const conn = createWebSocketStream(ws);
-  const readable = conn.pipe(
-    createTransform(encryptor.decrypt.bind(encryptor)),
-  );
+  conn.on('error', (err) => console.error(`server: ${err}`));
+  const readable = conn.pipe(encryptor.decryptStream());
   readable.on('error', (e) => console.error(`server: ${e}`));
 
   let data = await readChunk(readable);
@@ -129,18 +127,10 @@ wsserver.on('connection', async (ws) => {
 
   console.log('connecting', remoteAddr);
   if (data.length > headerLength) {
-    remote.write(data.subarray(headerLength));
+    readable.unshift(data.subarray(headerLength));
   }
-
-  pipeline(readable, remote).catch((e) => {
-    if (e.name !== 'AbortError') console.error(`server: ${e}`);
-    conn.destroy();
-  });
-  pipeline(
-    remote,
-    createTransform(encryptor.encrypt.bind(encryptor)),
-    conn,
-  ).catch((e) => e.name !== 'AbortError' && console.error(`server: ${e}`));
+  pipeLogged('server', readable, remote);
+  pipeLogged('server', remote, encryptor.encryptStream(), conn);
 });
 
 server.listen(PORT, LOCAL_ADDRESS, function () {

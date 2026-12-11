@@ -4,8 +4,7 @@ import WebSocket, {createWebSocketStream} from 'ws';
 import parseArgs from 'minimist';
 import {HttpsProxyAgent} from 'https-proxy-agent';
 import {Encryptor, deriveMasterKey} from './encrypt.js';
-import {inetNtoa, createTransform, readChunk} from './utils.js';
-import {pipeline} from 'node:stream/promises';
+import {inetNtoa, readChunk, pipeLogged} from './utils.js';
 
 const options = {
   alias: {
@@ -187,17 +186,12 @@ const server = net.createServer(async (conn) => {
   ws.on('error', (err) => console.error(`local: ${err}`));
 
   const wss = createWebSocketStream(ws);
+  wss.on('error', (err) => console.error(`local: ${err}`));
   console.log(`connecting ${remoteAddr} via ${aServer}`);
 
-  const writable = createTransform(encryptor.encrypt.bind(encryptor));
-  writable.pipe(wss);
-  writable.write(data.subarray(3));
-  pipeline(conn, writable).catch(
-    (e) => e.name !== 'AbortError' && console.error(`local: ${e}`),
-  );
-  pipeline(wss, createTransform(encryptor.decrypt.bind(encryptor)), conn).catch(
-    (e) => e.name !== 'AbortError' && console.error(`local: ${e}`),
-  );
+  conn.unshift(data.subarray(3));
+  pipeLogged('local', conn, encryptor.encryptStream(), wss);
+  pipeLogged('local', wss, encryptor.decryptStream(), conn);
 });
 
 server.listen(PORT, LOCAL_ADDRESS, function () {

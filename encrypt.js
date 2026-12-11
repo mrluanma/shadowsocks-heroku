@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import {createTransform} from './utils.js';
 
 const SALT_LEN = 16;
 const NONCE_LEN = 12;
@@ -81,6 +82,14 @@ export class Encryptor {
       decipher.update(data.subarray(0, data.length - TAG_LEN)),
       decipher.final(),
     ]);
+  }
+
+  encryptStream() {
+    return createTransform(this.encrypt.bind(this));
+  }
+
+  decryptStream() {
+    return createTransform(this.decrypt.bind(this));
   }
 
   encrypt(buf) {
