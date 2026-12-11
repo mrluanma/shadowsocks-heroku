@@ -46,6 +46,7 @@ const PORT = config.remote_port;
 const KEY = config.password;
 let METHOD = config.method;
 const timeout = Math.floor(config.timeout * 1000);
+const MAX_PAYLOAD = 1024 * 1024;
 
 const server = http.createServer(function (_, res) {
   res.writeHead(200, {'Content-Type': 'text/plain'});
@@ -57,6 +58,7 @@ const wsserver = new WebSocketServer({
   autoPong: true,
   allowSynchronousEvents: true,
   perMessageDeflate: false,
+  maxPayload: MAX_PAYLOAD,
 });
 
 wsserver.on('connection', async (ws) => {

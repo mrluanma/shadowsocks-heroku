@@ -38,6 +38,7 @@ const PORT = config.local_port;
 const KEY = config.password;
 let METHOD = config.method;
 const timeout = Math.floor(config.timeout * 1000);
+const MAX_PAYLOAD = 1024 * 1024;
 const HTTPPROXY = process.env.http_proxy;
 
 if (HTTPPROXY) {
@@ -180,10 +181,12 @@ const server = net.createServer(async (conn) => {
     ws = new WebSocket(aServer, {
       protocol: 'binary',
       agent,
+      maxPayload: MAX_PAYLOAD,
     });
   } else {
     ws = new WebSocket(aServer, {
       protocol: 'binary',
+      maxPayload: MAX_PAYLOAD,
     });
   }
 
