@@ -4,7 +4,7 @@ import http from 'http';
 import {WebSocketServer, createWebSocketStream} from 'ws';
 import parseArgs from 'minimist';
 import {Encryptor} from './encrypt.js';
-import {inetNtoa, createTransform} from './utils.js';
+import {inetNtoa, createTransform, readChunk} from './utils.js';
 import {pipeline} from 'node:stream/promises';
 
 const options = {
@@ -73,13 +73,10 @@ wsserver.on('connection', async (ws) => {
   );
   readable.on('error', (e) => console.error(`server: ${e}`));
 
-  let data = await readable.read();
-  while (!data) {
-    await new Promise((resolve, reject) => {
-      readable.once('readable', resolve);
-    });
-
-    data = await readable.read();
+  let data = await readChunk(readable);
+  if (!data) {
+    conn.end();
+    return;
   }
 
   let headerLength = 2;

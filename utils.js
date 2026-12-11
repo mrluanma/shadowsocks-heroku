@@ -11,6 +11,27 @@ export function inetNtoa(family, buf) {
   }
 }
 
+export async function readChunk(stream) {
+  for (;;) {
+    const data = stream.read();
+    if (data) return data;
+    if (stream.readableEnded || stream.destroyed) return null;
+    await new Promise((resolve) => {
+      const done = () => {
+        stream.off('readable', done);
+        stream.off('end', done);
+        stream.off('close', done);
+        stream.off('error', done);
+        resolve();
+      };
+      stream.once('readable', done);
+      stream.once('end', done);
+      stream.once('close', done);
+      stream.once('error', done);
+    });
+  }
+}
+
 export function createTransform(withFn) {
   return new Transform({
     transform(chunk, encoding, callback) {

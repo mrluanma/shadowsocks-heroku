@@ -4,7 +4,7 @@ import WebSocket, {createWebSocketStream} from 'ws';
 import parseArgs from 'minimist';
 import {HttpsProxyAgent} from 'https-proxy-agent';
 import {Encryptor} from './encrypt.js';
-import {inetNtoa, createTransform} from './utils.js';
+import {inetNtoa, createTransform, readChunk} from './utils.js';
 import {pipeline} from 'node:stream/promises';
 
 const options = {
@@ -82,12 +82,10 @@ const server = net.createServer(async (conn) => {
   conn.on('error', (err) => console.error(`local: ${err}`));
   conn.setTimeout(timeout, () => conn.destroy());
 
-  let data = await conn.read();
-  while (!data) {
-    await new Promise((resolve, reject) => {
-      conn.once('readable', resolve);
-    });
-    data = await conn.read();
+  let data = await readChunk(conn);
+  if (!data) {
+    conn.end();
+    return;
   }
   // handshake
   conn.write(Buffer.from([5, 0]));
@@ -96,12 +94,10 @@ const server = net.createServer(async (conn) => {
   if (data.length > requestStart) {
     data = data.subarray(requestStart);
   } else {
-    data = await conn.read();
-    while (!data) {
-      await new Promise((resolve, reject) => {
-        conn.once('readable', resolve);
-      });
-      data = await conn.read();
+    data = await readChunk(conn);
+    if (!data) {
+      conn.end();
+      return;
     }
   }
   // +----+-----+-------+------+----------+----------+
