@@ -45,11 +45,8 @@ if (HTTPPROXY) {
 }
 
 const prepareServer = function (address) {
+  if (!/^\w+:\/\//.test(address)) address = `ws://${address}`;
   const serverUrl = new URL(address);
-  if (!serverUrl.hostname) {
-    serverUrl.hostname = address;
-    serverUrl.pathname = '/';
-  }
   if (!serverUrl.port) {
     serverUrl.port = REMOTE_PORT;
   }
