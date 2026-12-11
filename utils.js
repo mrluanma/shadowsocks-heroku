@@ -1,5 +1,6 @@
 import net from 'node:net';
 import fs from 'node:fs';
+import {on} from 'node:events';
 import {parseArgs} from 'node:util';
 import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
@@ -82,24 +83,14 @@ export function addrHeader(host, port) {
 }
 
 export async function readChunk(stream) {
-  for (;;) {
+  for await (const _ of on(stream, 'readable', {
+    close: ['end', 'close', 'error'],
+  })) {
     const data = stream.read();
     if (data) return data;
     if (stream.readableEnded || stream.destroyed) return null;
-    await new Promise((resolve) => {
-      const done = () => {
-        stream.off('readable', done);
-        stream.off('end', done);
-        stream.off('close', done);
-        stream.off('error', done);
-        resolve();
-      };
-      stream.once('readable', done);
-      stream.once('end', done);
-      stream.once('close', done);
-      stream.once('error', done);
-    });
   }
+  return null;
 }
 
 export function listenOrExit(server, ...args) {
