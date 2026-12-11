@@ -12,14 +12,16 @@ export function inetNtoa(family, buf) {
 }
 
 export function memoize(func) {
-  const cache = {};
+  const cache = new Map();
 
   return function (...args) {
-    const key = args.join('');
-    if (cache[key]) return cache[key];
+    const key = args
+      .map((a) => (Buffer.isBuffer(a) ? a.toString('hex') : String(a)))
+      .join('|');
+    if (cache.has(key)) return cache.get(key);
 
     const result = func.apply(this, args);
-    cache[key] = result;
+    cache.set(key, result);
 
     return result;
   };
