@@ -103,15 +103,27 @@ export function listenOrExit(server, ...args) {
   );
 }
 
+// teardown races: a write landing on a socket that is already closing,
+// or a client disconnecting mid-pipeline — expected, not worth logging
+function isBenign(e) {
+  return (
+    e.name === 'AbortError' ||
+    e.code === 'EPIPE' ||
+    e.code === 'ECONNRESET' ||
+    e.code === 'ERR_STREAM_PREMATURE_CLOSE' ||
+    e.message.startsWith('WebSocket is not open')
+  );
+}
+
 export function logError(tag) {
   return (e) => {
-    if (e.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error(`${tag}: ${e}`);
+    if (!isBenign(e)) console.error(`${tag}: ${e}`);
   };
 }
 
 export function pipeLogged(tag, ...streams) {
   pipeline(...streams).catch((e) => {
-    if (e.name !== 'AbortError') logError(tag)(e);
+    logError(tag)(e);
     for (const s of streams) s.destroy();
   });
 }
