@@ -1,3 +1,4 @@
+import net from 'node:net';
 import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 
@@ -10,6 +11,24 @@ export function inetNtoa(family, buf) {
     }
     return addr.join(':');
   }
+}
+
+export function addrHeader(host, port) {
+  let head;
+  if (net.isIPv4(host)) {
+    head = Buffer.concat([
+      Buffer.from([1]),
+      Buffer.from(host.split('.').map(Number)),
+    ]);
+  } else {
+    // hostnames and IPv6 literals alike: the remote resolves them
+    const name = Buffer.from(host, 'latin1');
+    if (name.length === 0 || name.length > 255) return null;
+    head = Buffer.concat([Buffer.from([3, name.length]), name]);
+  }
+  const p = Buffer.alloc(2);
+  p.writeUInt16BE(port);
+  return Buffer.concat([head, p]);
 }
 
 export async function readChunk(stream) {
