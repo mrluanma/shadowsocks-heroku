@@ -34,6 +34,9 @@ const method_supported = {
 
 export class Encryptor {
   constructor(key, method) {
+    if (!this.get_cipher_len(method)) {
+      throw new Error(`unsupported method: ${method}`);
+    }
     this.key = key;
     this.method = method;
     this.iv_sent = false;
@@ -46,7 +49,7 @@ export class Encryptor {
   }
 
   get_cipher_len(method) {
-    method = method.toLowerCase();
+    method = (method || '').toLowerCase();
     return method_supported[method];
   }
 
