@@ -65,7 +65,7 @@ $ npm install
 Then run:
 
 ```
-$ node local.js -s wss://still-tor-8707.herokuapp.com -l 1080 -m aes-256-gcm -k foobar -r 443
+$ node local.js --server wss://still-tor-8707.herokuapp.com --local_port 1080 --method aes-256-gcm --password foobar --remote_port 443
 server listening at { address: '127.0.0.1', family: 'IPv4', port: 1080 }
 ```
 
@@ -78,9 +78,9 @@ HTTP CONNECT 127.0.0.1:1080   (e.g. curl --proxy http://127.0.0.1:1080)
 
 ### Configuration
 
-`config.json` holds the defaults; command-line flags (`-s` server,
-`-l` local port, `-r` remote port, `-k` password, `-m` method,
-`-b` local address, `-c` config file) override it. On the server,
+`config.json` holds the defaults; command-line flags
+(`--server`, `--local_port`, `--local_address`, `--remote_port`,
+`--password`, `--method`, `--config_file`) override it. On the server,
 `PORT`, `KEY`, and `METHOD` environment variables take precedence.
 
 | Option          | Meaning                                  |

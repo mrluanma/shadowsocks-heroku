@@ -1,6 +1,32 @@
 import net from 'node:net';
+import fs from 'node:fs';
+import {parseArgs} from 'node:util';
 import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
+
+const CLI_OPTIONS = {
+  local_address: {type: 'string'},
+  local_port: {type: 'string'},
+  server: {type: 'string'},
+  remote_port: {type: 'string'},
+  password: {type: 'string'},
+  config_file: {type: 'string', default: './config.json'},
+  method: {type: 'string'},
+};
+
+// envMap: [[envVar, configKey]] applied before CLI args
+export function loadConfig(envMap = []) {
+  const {values} = parseArgs({options: CLI_OPTIONS});
+  const config = JSON.parse(fs.readFileSync(values.config_file));
+  for (const [env, key] of envMap) {
+    if (process.env[env]) config[key] = +process.env[env] || process.env[env];
+  }
+  Object.assign(config, values);
+  for (const key of ['local_port', 'remote_port', 'timeout']) {
+    if (key in config) config[key] = +config[key];
+  }
+  return config;
+}
 
 export function inetNtoa(family, buf) {
   if (family === 4) return buf[0] + '.' + buf[1] + '.' + buf[2] + '.' + buf[3];

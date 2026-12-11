@@ -1,7 +1,5 @@
 import net from 'net';
-import fs from 'fs';
 import WebSocket, {createWebSocketStream} from 'ws';
-import parseArgs from 'minimist';
 import {HttpsProxyAgent} from 'https-proxy-agent';
 import {Encryptor, deriveMasterKey} from './encrypt.js';
 import {
@@ -11,27 +9,10 @@ import {
   pipeLogged,
   listenOrExit,
   logError,
+  loadConfig,
 } from './utils.js';
 
-const options = {
-  alias: {
-    b: 'local_address',
-    l: 'local_port',
-    s: 'server',
-    r: 'remote_port',
-    k: 'password',
-    c: 'config_file',
-    m: 'method',
-  },
-  string: ['local_address', 'server', 'password', 'config_file', 'method'],
-  default: {
-    config_file: './config.json',
-  },
-};
-
-const configFromArgs = parseArgs(process.argv.slice(2), options);
-const config = JSON.parse(fs.readFileSync(configFromArgs.config_file));
-Object.assign(config, configFromArgs);
+const config = loadConfig();
 
 const REMOTE_PORT = config.remote_port;
 const LOCAL_ADDRESS = config.local_address;
