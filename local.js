@@ -53,18 +53,11 @@ const prepareServer = function (address) {
   return serverUrl.toString();
 };
 
-if (SERVER instanceof Array) {
-  SERVER = SERVER.map((s) => prepareServer(s));
-} else {
-  SERVER = prepareServer(SERVER);
-}
+if (!Array.isArray(SERVER)) SERVER = [SERVER];
+SERVER = SERVER.map(prepareServer);
 
 const getServer = function () {
-  if (SERVER instanceof Array) {
-    return SERVER[Math.floor(Math.random() * SERVER.length)];
-  } else {
-    return SERVER;
-  }
+  return SERVER[Math.floor(Math.random() * SERVER.length)];
 };
 
 const HTTP_MAX_HEADER = 16384;
@@ -125,6 +118,69 @@ async function httpHandshake(conn, data) {
   return [host, port, Buffer.concat([head, data.subarray(end + 4)])];
 }
 
+async function socksHandshake(conn, data) {
+  // greeting
+  conn.write(Buffer.from([5, 0]));
+
+  const requestStart = 2 + (data[1] || 0);
+  if (data.length > requestStart) {
+    data = data.subarray(requestStart);
+  } else {
+    data = await readChunk(conn);
+    if (!data) {
+      conn.end();
+      return null;
+    }
+  }
+  // +----+-----+-------+------+----------+----------+
+  // |VER | CMD |  RSV  | ATYP | DST.ADDR | DST.PORT |
+  // +----+-----+-------+------+----------+----------+
+  // | 1  |  1  | X'00' |  1   | Variable |    2     |
+  // +----+-----+-------+------+----------+----------+
+
+  if (data.length < 5) {
+    conn.end();
+    return null;
+  }
+  const cmd = data[1];
+  const addrtype = data[3];
+  if (cmd !== 1) {
+    console.log('unsupported cmd:', cmd);
+    conn.write(Buffer.from([5, 7, 0, 1, 0, 0, 0, 0, 0, 0]));
+    conn.end();
+    return null;
+  }
+  // read address and port
+  let host, port;
+  if (addrtype === 1 || addrtype === 4) {
+    // ipv4 / ipv6
+    const n = addrtype === 1 ? 4 : 16;
+    if (data.length < 4 + n + 2) {
+      conn.end();
+      return null;
+    }
+    host = inetNtoa(addrtype === 1 ? 4 : 6, data.subarray(4, 4 + n));
+    port = data.readUInt16BE(4 + n);
+  } else if (addrtype === 3) {
+    // domain name
+    const n = data[4];
+    if (data.length < 5 + n + 2) {
+      conn.end();
+      return null;
+    }
+    host = data.subarray(5, 5 + n).toString('latin1');
+    port = data.readUInt16BE(5 + n);
+  } else {
+    console.log('unsupported addrtype:', addrtype);
+    conn.end();
+    return null;
+  }
+  const reply = Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
+  reply.writeUInt16BE(port, 8);
+  conn.write(reply);
+  return [host, port, data.subarray(3)];
+}
+
 const server = net.createServer(async (conn) => {
   console.log('local connected');
   server.getConnections(function (err, count) {
@@ -143,113 +199,18 @@ const server = net.createServer(async (conn) => {
     return;
   }
 
-  let remoteAddr = null;
-  let remotePort = null;
-  let toRemote;
+  const res =
+    data[0] === 5
+      ? await socksHandshake(conn, data)
+      : await httpHandshake(conn, data);
+  if (!res) return;
+  const [remoteAddr, remotePort, toRemote] = res;
 
-  if (data[0] !== 5) {
-    const res = await httpHandshake(conn, data);
-    if (!res) return;
-    [remoteAddr, remotePort, toRemote] = res;
-  } else {
-    // handshake
-    conn.write(Buffer.from([5, 0]));
-
-    const requestStart = 2 + (data[1] || 0);
-    if (data.length > requestStart) {
-      data = data.subarray(requestStart);
-    } else {
-      data = await readChunk(conn);
-      if (!data) {
-        conn.end();
-        return;
-      }
-    }
-    // +----+-----+-------+------+----------+----------+
-    // |VER | CMD |  RSV  | ATYP | DST.ADDR | DST.PORT |
-    // +----+-----+-------+------+----------+----------+
-    // | 1  |  1  | X'00' |  1   | Variable |    2     |
-    // +----+-----+-------+------+----------+----------+
-
-    let headerLength = 5;
-    if (data.length < headerLength) {
-      conn.end();
-      return;
-    }
-    const cmd = data[1];
-    const addrtype = data[3];
-    if (cmd !== 1) {
-      console.log('unsupported cmd:', cmd);
-      const reply = Buffer.from(
-        '\u0005\u0007\u0000\u0001\u0000\u0000\u0000\u0000\u0000\u0000',
-        'binary',
-      );
-      conn.write(reply);
-      conn.end();
-      return;
-    }
-    if (![1, 3, 4].includes(addrtype)) {
-      console.log('unsupported addrtype:', addrtype);
-      conn.end();
-      return;
-    }
-    // read address and port
-    if (addrtype === 1) {
-      // ipv4
-      headerLength = 4 + 4 + 2;
-      if (data.length < headerLength) {
-        conn.end();
-        return;
-      }
-      remoteAddr = inetNtoa(4, data.subarray(4, 8));
-      remotePort = data.readUInt16BE(8);
-    } else if (addrtype === 4) {
-      // ipv6
-      headerLength = 4 + 16 + 2;
-      if (data.length < headerLength) {
-        conn.end();
-        return;
-      }
-      remoteAddr = inetNtoa(6, data.subarray(4, 20));
-      remotePort = data.readUInt16BE(20);
-    } else {
-      const addrLen = data[4];
-      headerLength = 5 + addrLen + 2;
-      if (data.length < headerLength) {
-        conn.end();
-        return;
-      }
-      remoteAddr = new TextDecoder().decode(data.subarray(5, 5 + addrLen));
-      remotePort = data.readUInt16BE(5 + addrLen);
-    }
-    let buf = Buffer.alloc(10);
-    buf.write('\u0005\u0000\u0000\u0001', 0, 4, 'binary');
-    buf.write('\u0000\u0000\u0000\u0000', 4, 4, 'binary');
-    buf.writeUInt16BE(remotePort, 8);
-    conn.write(buf);
-    toRemote = data.subarray(3);
-  }
-  // connect to remote server
-  // ws = new WebSocket aServer, protocol: "binary"
-
-  if (HTTPPROXY) {
-    // WebSocket endpoint for the proxy to connect to
-    //console.log('attempting to connect to WebSocket %j', aServer);
-
-    // create an instance of the `HttpsProxyAgent` class with the proxy server information
-    const agent = new HttpsProxyAgent(HTTPPROXY);
-
-    ws = new WebSocket(aServer, {
-      protocol: 'binary',
-      agent,
-      maxPayload: MAX_PAYLOAD,
-    });
-  } else {
-    ws = new WebSocket(aServer, {
-      protocol: 'binary',
-      maxPayload: MAX_PAYLOAD,
-    });
-  }
+  ws = new WebSocket(aServer, {
+    protocol: 'binary',
+    agent: HTTPPROXY ? new HttpsProxyAgent(HTTPPROXY) : undefined,
+    maxPayload: MAX_PAYLOAD,
+  });
 
   ws.on('error', (err) => console.error(`local: ${err}`));
 
