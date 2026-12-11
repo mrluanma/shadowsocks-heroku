@@ -103,7 +103,9 @@ export class Encryptor {
   }
 
   decrypt(buf) {
-    this.dec_buf = Buffer.concat([this.dec_buf, buf]);
+    this.dec_buf = this.dec_buf.length
+      ? Buffer.concat([this.dec_buf, buf])
+      : buf;
     if (!this.dec_key) {
       if (this.dec_buf.length < SALT_LEN) return Buffer.alloc(0);
       this.deriveKeys(this.dec_buf.subarray(0, SALT_LEN));
