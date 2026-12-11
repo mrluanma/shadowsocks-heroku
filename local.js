@@ -77,7 +77,6 @@ const server = net.createServer(async (conn) => {
   let ws;
   let remoteAddr = null;
   let remotePort = null;
-  let addrToSend = '';
   const aServer = getServer();
 
   conn.on('error', (err) => console.error(`local: ${err}`));
@@ -129,8 +128,6 @@ const server = net.createServer(async (conn) => {
     conn.end();
     return;
   }
-  addrToSend = data.subarray(3, 4).toString('binary');
-
   // read address and port
   if (addrtype === 1) {
     // ipv4
@@ -140,7 +137,6 @@ const server = net.createServer(async (conn) => {
       return;
     }
     remoteAddr = inetNtoa(4, data.subarray(4, 8));
-    addrToSend += data.subarray(4, 10).toString('binary');
     remotePort = data.readUInt16BE(8);
   } else if (addrtype === 4) {
     // ipv6
@@ -149,8 +145,7 @@ const server = net.createServer(async (conn) => {
       conn.end();
       return;
     }
-    remoteAddr = inetNtoa(6, Buffer.from(data.subarray(4, 20)));
-    addrToSend += data.subarray(4, 22).toString('binary');
+    remoteAddr = inetNtoa(6, data.subarray(4, 20));
     remotePort = data.readUInt16BE(20);
   } else {
     const addrLen = data[4];
@@ -160,7 +155,6 @@ const server = net.createServer(async (conn) => {
       return;
     }
     remoteAddr = new TextDecoder().decode(data.subarray(5, 5 + addrLen));
-    addrToSend += data.subarray(4, 5 + addrLen + 2).toString('binary');
     remotePort = data.readUInt16BE(5 + addrLen);
   }
   let buf = Buffer.alloc(10);
