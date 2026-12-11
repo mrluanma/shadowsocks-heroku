@@ -133,9 +133,10 @@ wsserver.on('connection', async (ws) => {
     remote.write(data.subarray(headerLength));
   }
 
-  pipeline(readable, remote).catch(
-    (e) => e.name !== 'AbortError' && console.error(`server: ${e}`),
-  );
+  pipeline(readable, remote).catch((e) => {
+    if (e.name !== 'AbortError') console.error(`server: ${e}`);
+    conn.destroy();
+  });
   pipeline(
     remote,
     createTransform(encryptor.encrypt.bind(encryptor)),
