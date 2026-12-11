@@ -2,6 +2,11 @@ import child_process from 'child_process';
 import local from './local.js';
 import server from './server.js';
 
+setTimeout(() => {
+  console.error('Test timed out');
+  process.exit(1);
+}, 60_000);
+
 async function runCurl() {
   const curl = child_process.spawn('curl', [
     '-v',
