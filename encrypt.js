@@ -44,7 +44,7 @@ export class Encryptor {
       this.key,
       this.method,
       1,
-      crypto.randomBytes(32),
+      crypto.randomBytes(this.get_cipher_len(this.method)[1]),
     );
   }
 
