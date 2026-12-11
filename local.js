@@ -175,18 +175,10 @@ var server = net.createServer(async (conn) => {
 
   if (HTTPPROXY) {
     // WebSocket endpoint for the proxy to connect to
-    const endpoint = aServer;
-    const parsed = new URL(endpoint);
-    //console.log('attempting to connect to WebSocket %j', endpoint);
+    //console.log('attempting to connect to WebSocket %j', aServer);
 
     // create an instance of the `HttpsProxyAgent` class with the proxy server information
-    const opts = new URL(HTTPPROXY);
-
-    // IMPORTANT! Set the `secureEndpoint` option to `false` when connecting
-    //            over "ws://", but `true` when connecting over "wss://"
-    opts.secureEndpoint = parsed.protocol ? parsed.protocol == 'wss:' : false;
-
-    const agent = new HttpsProxyAgent(opts);
+    const agent = new HttpsProxyAgent(HTTPPROXY);
 
     ws = new WebSocket(aServer, {
       protocol: 'binary',

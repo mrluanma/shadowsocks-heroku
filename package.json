@@ -4,12 +4,13 @@
   "type": "module",
   "dependencies": {
     "bufferutil": "^4.0.1",
-    "https-proxy-agent": "^7.0.4",
+    "https-proxy-agent": "^9.1.0",
     "minimist": "^1.2.0",
     "ws": "^8.16.0"
   },
   "scripts": {
     "start": "node server.js -b 0.0.0.0",
+    "test": "node test.js",
     "format": "prettier --write '*.{js,json}'"
   },
   "devDependencies": {

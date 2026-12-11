@@ -1,12 +1,4 @@
 {
-  "customizations": {
-    "vscode": {
-      "extensions": [
-        "mkhl.direnv"
-      ]
-    }
-  },
-  "image": "ghcr.io/cachix/devenv:latest",
-  "overrideCommand": false,
-  "updateContentCommand": "devenv test"
+  "image": "mcr.microsoft.com/devcontainers/javascript-node",
+  "postCreateCommand": "npm ci"
 }

@@ -10,12 +10,10 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
-    - uses: cachix/install-nix-action@v26
-    - uses: cachix/cachix-action@v14
+    - uses: actions/setup-node@v4
       with:
-        name: devenv
-    - name: Install devenv.sh
-      run: nix profile install --accept-flake-config tarball+https://install.devenv.sh/latest
-
-    - name: Run pre-commit hooks & test
-      run: devenv test
+        node-version: lts/*
+        cache: npm
+    - run: npm ci
+    - run: npx prettier --check '*.{js,json}'
+    - run: npm test
