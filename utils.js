@@ -36,7 +36,13 @@ export function createTransform(withFn) {
   return new Transform({
     transform(chunk, encoding, callback) {
       try {
-        callback(null, withFn(chunk));
+        const out = withFn(chunk);
+        if (Array.isArray(out)) {
+          for (const o of out) this.push(o);
+          callback();
+        } else {
+          callback(null, out);
+        }
       } catch (err) {
         callback(err);
       }

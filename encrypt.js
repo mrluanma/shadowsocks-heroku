@@ -5,7 +5,7 @@ const NONCE_LEN = 12;
 const TAG_LEN = 16;
 const KEY_LEN = 32;
 const LEN_CIPHER_LEN = 2 + TAG_LEN;
-const MAX_PAYLOAD = 0x3fff;
+const MAX_PAYLOAD = 0xffff;
 
 const method_supported = new Set(['aes-256-gcm', 'chacha20-poly1305']);
 
@@ -99,7 +99,7 @@ export class Encryptor {
       out.push(this.seal(this.enc_nonce, chunk));
       incrementNonce(this.enc_nonce);
     }
-    return Buffer.concat(out);
+    return out;
   }
 
   decrypt(buf) {
@@ -131,6 +131,6 @@ export class Encryptor {
       incrementNonce(this.dec_nonce);
       this.dec_buf = this.dec_buf.subarray(recordLen);
     }
-    return Buffer.concat(out);
+    return out;
   }
 }
