@@ -94,9 +94,9 @@ var server = net.createServer(async (conn) => {
   // handshake
   conn.write(Buffer.from([5, 0]));
 
-  const nextCmd = data.indexOf(5, 1);
-  if (nextCmd !== -1) {
-    data = data.subarray(nextCmd);
+  const requestStart = 2 + (data[1] || 0);
+  if (data.length > requestStart) {
+    data = data.subarray(requestStart);
   } else {
     data = await conn.read();
     while (!data) {
