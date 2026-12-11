@@ -11,22 +11,6 @@ export function inetNtoa(family, buf) {
   }
 }
 
-export function memoize(func) {
-  const cache = new Map();
-
-  return function (...args) {
-    const key = args
-      .map((a) => (Buffer.isBuffer(a) ? a.toString('hex') : String(a)))
-      .join('|');
-    if (cache.has(key)) return cache.get(key);
-
-    const result = func.apply(this, args);
-    cache.set(key, result);
-
-    return result;
-  };
-}
-
 export function createTransform(withFn) {
   return new Transform({
     transform(chunk, encoding, callback) {

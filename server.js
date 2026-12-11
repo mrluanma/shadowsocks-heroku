@@ -61,7 +61,7 @@ const wsserver = new WebSocketServer({
 
 wsserver.on('connection', async (ws) => {
   console.log('concurrent connections:', wsserver.clients.size);
-  const encryptor = new Encryptor(KEY, METHOD);
+  const encryptor = Encryptor.server(KEY, METHOD);
   let remoteAddr;
   let remotePort;
 

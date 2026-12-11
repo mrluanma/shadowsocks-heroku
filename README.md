@@ -68,9 +68,5 @@ $ heroku logs -t --app still-tor-8707
 
 ## Supported Ciphers
 
-- aes-128-cfb
-- aes-192-cfb
-- aes-256-cfb
-- camellia-128-cfb
-- camellia-192-cfb
-- camellia-256-cfb
+- aes-256-gcm
+- chacha20-poly1305

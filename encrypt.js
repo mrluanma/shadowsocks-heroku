@@ -1,96 +1,124 @@
 import crypto from 'crypto';
-import {memoize} from './utils.js';
 
-const EVP_BytesToKey = memoize(function (password, key_len, iv_len) {
-  const m = [];
-  let i = 0;
-  let count = 0;
-  while (count < key_len + iv_len) {
-    const md5 = crypto.createHash('md5');
-    let data = password;
-    if (i > 0) {
-      data = Buffer.concat([m[i - 1], password]);
-    }
-    md5.update(data);
-    const d = md5.digest();
-    m.push(d);
-    count += d.length;
-    i += 1;
+const SALT_LEN = 16;
+const NONCE_LEN = 12;
+const TAG_LEN = 16;
+const KEY_LEN = 32;
+const LEN_CIPHER_LEN = 2 + TAG_LEN;
+const MAX_PAYLOAD = 0x3fff;
+
+const method_supported = new Set(['aes-256-gcm', 'chacha20-poly1305']);
+
+function incrementNonce(nonce) {
+  for (let i = 0; i < nonce.length; i++) {
+    nonce[i] = (nonce[i] + 1) & 0xff;
+    if (nonce[i] !== 0) break;
   }
-  const ms = Buffer.concat(m);
-  const key = ms.subarray(0, key_len);
-  const iv = ms.subarray(key_len, key_len + iv_len);
-  return [key, iv];
-});
-
-const method_supported = {
-  'aes-128-cfb': [16, 16],
-  'aes-192-cfb': [24, 16],
-  'aes-256-cfb': [32, 16],
-  'camellia-128-cfb': [16, 16],
-  'camellia-192-cfb': [24, 16],
-  'camellia-256-cfb': [32, 16],
-};
+}
 
 export class Encryptor {
-  constructor(key, method) {
-    if (!this.get_cipher_len(method)) {
+  static client(key, method) {
+    return new Encryptor(key, method, true);
+  }
+
+  static server(key, method) {
+    return new Encryptor(key, method, false);
+  }
+
+  constructor(key, method, isClient) {
+    method = (method || '').toLowerCase();
+    if (!method_supported.has(method)) {
       throw new Error(`unsupported method: ${method}`);
     }
-    this.key = key;
     this.method = method;
-    this.iv_sent = false;
-    this.cipher = this.get_cipher(
-      this.key,
-      this.method,
-      1,
-      crypto.randomBytes(this.get_cipher_len(this.method)[1]),
-    );
-  }
-
-  get_cipher_len(method) {
-    method = (method || '').toLowerCase();
-    return method_supported[method];
-  }
-
-  get_cipher(password, method, op, iv) {
-    method = method.toLowerCase();
-    password = Buffer.from(password, 'binary');
-    const m = this.get_cipher_len(method);
-    if (m) {
-      const [key] = EVP_BytesToKey(password, m[0], m[1]);
-      if (op === 1) {
-        this.cipher_iv = iv.subarray(0, m[1]);
-      }
-      iv = iv.subarray(0, m[1]);
-      if (op === 1) {
-        return crypto.createCipheriv(method, key, iv);
-      } else {
-        return crypto.createDecipheriv(method, key, iv);
-      }
+    this.password = Buffer.from(key, 'utf8');
+    this.isClient = isClient;
+    this.enc_nonce = Buffer.alloc(NONCE_LEN);
+    this.dec_nonce = Buffer.alloc(NONCE_LEN);
+    this.dec_buf = Buffer.alloc(0);
+    if (isClient) {
+      this.salt = crypto.randomBytes(SALT_LEN);
+      this.deriveKeys(this.salt);
     }
+  }
+
+  deriveKeys(salt) {
+    const keys = crypto.scryptSync(this.password, salt, 2 * KEY_LEN);
+    const a = keys.subarray(0, KEY_LEN);
+    const b = keys.subarray(KEY_LEN);
+    if (this.isClient) {
+      this.enc_key = a;
+      this.dec_key = b;
+    } else {
+      this.dec_key = a;
+      this.enc_key = b;
+    }
+  }
+
+  seal(nonce, data) {
+    const cipher = crypto.createCipheriv(this.method, this.enc_key, nonce);
+    return Buffer.concat([
+      cipher.update(data),
+      cipher.final(),
+      cipher.getAuthTag(),
+    ]);
+  }
+
+  open(nonce, data) {
+    const decipher = crypto.createDecipheriv(this.method, this.dec_key, nonce);
+    decipher.setAuthTag(data.subarray(data.length - TAG_LEN));
+    return Buffer.concat([
+      decipher.update(data.subarray(0, data.length - TAG_LEN)),
+      decipher.final(),
+    ]);
   }
 
   encrypt(buf) {
-    const result = this.cipher.update(buf);
-    if (this.iv_sent) {
-      return result;
-    } else {
-      this.iv_sent = true;
-      return Buffer.concat([this.cipher_iv, result]);
+    const out = [];
+    if (this.salt) {
+      out.push(this.salt);
+      this.salt = null;
     }
+    while (buf.length > 0) {
+      const chunk = buf.subarray(0, MAX_PAYLOAD);
+      buf = buf.subarray(chunk.length);
+      const len = Buffer.alloc(2);
+      len.writeUInt16BE(chunk.length);
+      out.push(this.seal(this.enc_nonce, len));
+      incrementNonce(this.enc_nonce);
+      out.push(this.seal(this.enc_nonce, chunk));
+      incrementNonce(this.enc_nonce);
+    }
+    return Buffer.concat(out);
   }
 
   decrypt(buf) {
-    if (!this.decipher) {
-      const decipher_iv_len = this.get_cipher_len(this.method)[1];
-      this.iv_buf = this.iv_buf ? Buffer.concat([this.iv_buf, buf]) : buf;
-      if (this.iv_buf.length < decipher_iv_len) return Buffer.alloc(0);
-      const decipher_iv = this.iv_buf.subarray(0, decipher_iv_len);
-      this.decipher = this.get_cipher(this.key, this.method, 0, decipher_iv);
-      buf = this.iv_buf.subarray(decipher_iv_len);
-      this.iv_buf = null;
+    this.dec_buf = Buffer.concat([this.dec_buf, buf]);
+    if (!this.dec_key) {
+      if (this.dec_buf.length < SALT_LEN) return Buffer.alloc(0);
+      this.deriveKeys(this.dec_buf.subarray(0, SALT_LEN));
+      this.dec_buf = this.dec_buf.subarray(SALT_LEN);
     }
-    return this.decipher.update(buf);
+    const out = [];
+    while (this.dec_buf.length >= LEN_CIPHER_LEN) {
+      const peek = Buffer.from(this.dec_nonce);
+      const lenPlain = this.open(
+        peek,
+        this.dec_buf.subarray(0, LEN_CIPHER_LEN),
+      );
+      const len = lenPlain.readUInt16BE();
+      const recordLen = LEN_CIPHER_LEN + len + TAG_LEN;
+      if (this.dec_buf.length < recordLen) break;
+      incrementNonce(this.dec_nonce);
+      out.push(
+        this.open(
+          this.dec_nonce,
+          this.dec_buf.subarray(LEN_CIPHER_LEN, recordLen),
+        ),
+      );
+      incrementNonce(this.dec_nonce);
+      this.dec_buf = this.dec_buf.subarray(recordLen);
+    }
+    return Buffer.concat(out);
   }
 }

@@ -72,7 +72,7 @@ const server = net.createServer(async (conn) => {
   server.getConnections(function (err, count) {
     console.log('concurrent connections:', count);
   });
-  const encryptor = new Encryptor(KEY, METHOD);
+  const encryptor = Encryptor.client(KEY, METHOD);
   let ws;
   let remoteAddr = null;
   let remotePort = null;
