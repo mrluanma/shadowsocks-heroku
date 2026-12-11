@@ -81,12 +81,13 @@ export class Encryptor {
   decrypt(buf) {
     if (!this.decipher) {
       const decipher_iv_len = this.get_cipher_len(this.method)[1];
-      if (buf.length < decipher_iv_len) throw new Error('insufficient iv');
-      const decipher_iv = buf.subarray(0, decipher_iv_len);
+      this.iv_buf = this.iv_buf ? Buffer.concat([this.iv_buf, buf]) : buf;
+      if (this.iv_buf.length < decipher_iv_len) return Buffer.alloc(0);
+      const decipher_iv = this.iv_buf.subarray(0, decipher_iv_len);
       this.decipher = this.get_cipher(this.key, this.method, 0, decipher_iv);
-      return this.decipher.update(buf.subarray(decipher_iv_len));
-    } else {
-      return this.decipher.update(buf);
+      buf = this.iv_buf.subarray(decipher_iv_len);
+      this.iv_buf = null;
     }
+    return this.decipher.update(buf);
   }
 }
