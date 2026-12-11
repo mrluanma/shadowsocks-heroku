@@ -16,22 +16,30 @@ function incrementNonce(nonce) {
   }
 }
 
+export function deriveMasterKey(password) {
+  return crypto.scryptSync(
+    Buffer.from(String(password), 'utf8'),
+    'shadowsocks-heroku',
+    KEY_LEN,
+  );
+}
+
 export class Encryptor {
-  static client(key, method) {
-    return new Encryptor(key, method, true);
+  static client(masterKey, method) {
+    return new Encryptor(masterKey, method, true);
   }
 
-  static server(key, method) {
-    return new Encryptor(key, method, false);
+  static server(masterKey, method) {
+    return new Encryptor(masterKey, method, false);
   }
 
-  constructor(key, method, isClient) {
+  constructor(masterKey, method, isClient) {
     method = (method || '').toLowerCase();
     if (!method_supported.has(method)) {
       throw new Error(`unsupported method: ${method}`);
     }
     this.method = method;
-    this.password = Buffer.from(key, 'utf8');
+    this.masterKey = masterKey;
     this.isClient = isClient;
     this.enc_nonce = Buffer.alloc(NONCE_LEN);
     this.dec_nonce = Buffer.alloc(NONCE_LEN);
@@ -43,7 +51,9 @@ export class Encryptor {
   }
 
   deriveKeys(salt) {
-    const keys = crypto.scryptSync(this.password, salt, 2 * KEY_LEN);
+    const keys = Buffer.from(
+      crypto.hkdfSync('sha256', this.masterKey, salt, '', 2 * KEY_LEN),
+    );
     const a = keys.subarray(0, KEY_LEN);
     const b = keys.subarray(KEY_LEN);
     if (this.isClient) {

@@ -3,7 +3,7 @@ import fs from 'fs';
 import http from 'http';
 import {WebSocketServer, createWebSocketStream} from 'ws';
 import parseArgs from 'minimist';
-import {Encryptor} from './encrypt.js';
+import {Encryptor, deriveMasterKey} from './encrypt.js';
 import {inetNtoa, createTransform, readChunk} from './utils.js';
 import {pipeline} from 'node:stream/promises';
 
@@ -43,7 +43,7 @@ for (let k in configFromArgs) {
 
 const LOCAL_ADDRESS = config.local_address;
 const PORT = config.remote_port;
-const KEY = config.password;
+const KEY = deriveMasterKey(config.password);
 let METHOD = config.method;
 const timeout = Math.floor(config.timeout * 1000);
 const MAX_PAYLOAD = 1024 * 1024;
