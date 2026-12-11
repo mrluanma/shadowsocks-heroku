@@ -32,7 +32,6 @@ const configFromArgs = parseArgs(process.argv.slice(2), options);
 const config = JSON.parse(fs.readFileSync(configFromArgs.config_file));
 Object.assign(config, configFromArgs);
 
-let SERVER = config.server;
 const REMOTE_PORT = config.remote_port;
 const LOCAL_ADDRESS = config.local_address;
 const PORT = config.local_port;
@@ -46,21 +45,12 @@ if (HTTPPROXY) {
   console.log('http proxy:', HTTPPROXY);
 }
 
-const prepareServer = function (address) {
-  if (!/^\w+:\/\//.test(address)) address = `ws://${address}`;
-  const serverUrl = new URL(address);
-  if (!serverUrl.port) {
-    serverUrl.port = REMOTE_PORT;
-  }
-  return serverUrl.toString();
-};
-
-if (!Array.isArray(SERVER)) SERVER = [SERVER];
-SERVER = SERVER.map(prepareServer);
-
-const getServer = function () {
-  return SERVER[Math.floor(Math.random() * SERVER.length)];
-};
+let serverAddress = config.server;
+if (!/^\w+:\/\//.test(serverAddress)) serverAddress = `ws://${serverAddress}`;
+const SERVER = new URL(serverAddress);
+if (!SERVER.port) {
+  SERVER.port = REMOTE_PORT;
+}
 
 const HTTP_MAX_HEADER = 16384;
 
@@ -159,7 +149,6 @@ const server = net.createServer(async (conn) => {
     console.log('concurrent connections:', count);
   });
   const encryptor = Encryptor.client(KEY, METHOD);
-  const aServer = getServer();
 
   conn.on('error', (err) => console.error(`local: ${err}`));
   conn.setTimeout(timeout, () => conn.destroy());
@@ -174,7 +163,7 @@ const server = net.createServer(async (conn) => {
   if (!res) return;
   const [remoteAddr, remotePort, toRemote] = res;
 
-  const ws = new WebSocket(aServer, {
+  const ws = new WebSocket(SERVER, {
     protocol: 'binary',
     agent: HTTPPROXY ? new HttpsProxyAgent(HTTPPROXY) : undefined,
     maxPayload: MAX_PAYLOAD,
@@ -184,7 +173,7 @@ const server = net.createServer(async (conn) => {
 
   const wss = createWebSocketStream(ws);
   wss.on('error', (err) => console.error(`local: ${err}`));
-  console.log(`connecting ${remoteAddr}:${remotePort} via ${aServer}`);
+  console.log(`connecting ${remoteAddr}:${remotePort} via ${SERVER}`);
 
   conn.unshift(toRemote);
   pipeLogged('local', conn, encryptor.encryptStream(), wss);
