@@ -8,7 +8,7 @@ const KEY_LEN = 32;
 const LEN_CIPHER_LEN = 2 + TAG_LEN;
 const MAX_PAYLOAD = 0xffff;
 
-const method_supported = new Set(['aes-256-gcm', 'chacha20-poly1305']);
+const SUPPORTED_METHODS = new Set(['aes-256-gcm', 'chacha20-poly1305']);
 
 function incrementNonce(nonce) {
   for (let i = 0; i < nonce.length; i++) {
@@ -36,7 +36,7 @@ export class Encryptor {
 
   constructor(masterKey, method, isClient) {
     method = (method || '').toLowerCase();
-    if (!method_supported.has(method)) {
+    if (!SUPPORTED_METHODS.has(method)) {
       throw new Error(`unsupported method: ${method}`);
     }
     this.method = method;

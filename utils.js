@@ -76,6 +76,16 @@ export async function readChunk(stream) {
   }
 }
 
+export function listenOrExit(server, ...args) {
+  server.on('error', (e) => {
+    if (e.code === 'EADDRINUSE') console.log('address in use, aborting');
+    process.exit(1);
+  });
+  server.listen(...args, () =>
+    console.log('server listening at', server.address()),
+  );
+}
+
 export function pipeLogged(tag, ...streams) {
   pipeline(...streams).catch((e) => {
     if (e.name !== 'AbortError') console.error(`${tag}: ${e}`);

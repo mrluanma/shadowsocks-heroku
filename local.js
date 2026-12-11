@@ -4,7 +4,13 @@ import WebSocket, {createWebSocketStream} from 'ws';
 import parseArgs from 'minimist';
 import {HttpsProxyAgent} from 'https-proxy-agent';
 import {Encryptor, deriveMasterKey} from './encrypt.js';
-import {addrHeader, parseAddr, readChunk, pipeLogged} from './utils.js';
+import {
+  addrHeader,
+  parseAddr,
+  readChunk,
+  pipeLogged,
+  listenOrExit,
+} from './utils.js';
 
 const options = {
   alias: {
@@ -62,32 +68,33 @@ function parsePort(s) {
   return /^\d+$/.test(s) && +s <= 65535 ? +s : 0;
 }
 
+function fail(conn, response) {
+  if (response) conn.write(response);
+  conn.end();
+  return null;
+}
+
 async function httpHandshake(conn, data) {
   let end = data.indexOf('\r\n\r\n');
   while (end === -1) {
     if (data.length >= HTTP_MAX_HEADER) {
-      conn.write(
+      return fail(
+        conn,
         'HTTP/1.1 431 Request Header Fields Too Large\r\nContent-Length: 0\r\n\r\n',
       );
-      conn.end();
-      return null;
     }
     const more = await readChunk(conn);
-    if (!more) {
-      conn.end();
-      return null;
-    }
+    if (!more) return fail(conn);
     data = Buffer.concat([data, more]);
     end = data.indexOf('\r\n\r\n');
   }
   const requestLine = data.subarray(0, data.indexOf('\r\n')).toString('latin1');
   const m = requestLine.match(/^CONNECT (\S+) HTTP\/1\.\d$/);
   if (!m) {
-    conn.write(
+    return fail(
+      conn,
       'HTTP/1.1 405 Method Not Allowed\r\nAllow: CONNECT\r\nContent-Length: 0\r\n\r\n',
     );
-    conn.end();
-    return null;
   }
   const t = m[1];
   let host, port;
@@ -106,9 +113,7 @@ async function httpHandshake(conn, data) {
   }
   const head = host && port ? addrHeader(host, port) : null;
   if (!head) {
-    conn.write('HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n');
-    conn.end();
-    return null;
+    return fail(conn, 'HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n');
   }
   conn.write('HTTP/1.1 200 Connection Established\r\n\r\n');
   return [host, port, Buffer.concat([head, data.subarray(end + 4)])];
@@ -123,10 +128,7 @@ async function socksHandshake(conn, data) {
     data = data.subarray(requestStart);
   } else {
     data = await readChunk(conn);
-    if (!data) {
-      conn.end();
-      return null;
-    }
+    if (!data) return fail(conn);
   }
   // +----+-----+-------+------+----------+----------+
   // |VER | CMD |  RSV  | ATYP | DST.ADDR | DST.PORT |
@@ -134,22 +136,16 @@ async function socksHandshake(conn, data) {
   // | 1  |  1  | X'00' |  1   | Variable |    2     |
   // +----+-----+-------+------+----------+----------+
 
-  if (data.length < 5) {
-    conn.end();
-    return null;
-  }
+  if (data.length < 5) return fail(conn);
   const cmd = data[1];
   if (cmd !== 1) {
     console.log('unsupported cmd:', cmd);
-    conn.write(Buffer.from([5, 7, 0, 1, 0, 0, 0, 0, 0, 0]));
-    conn.end();
-    return null;
+    return fail(conn, Buffer.from([5, 7, 0, 1, 0, 0, 0, 0, 0, 0]));
   }
   const addr = parseAddr(data, 3);
   if (!addr) {
     console.log('unsupported addrtype:', data[3]);
-    conn.end();
-    return null;
+    return fail(conn);
   }
   const reply = Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
   reply.writeUInt16BE(addr[1], 8);
@@ -169,10 +165,7 @@ const server = net.createServer(async (conn) => {
   conn.setTimeout(timeout, () => conn.destroy());
 
   const data = await readChunk(conn);
-  if (!data) {
-    conn.end();
-    return;
-  }
+  if (!data) return conn.end();
 
   const res =
     data[0] === 5
@@ -198,16 +191,6 @@ const server = net.createServer(async (conn) => {
   pipeLogged('local', wss, encryptor.decryptStream(), conn);
 });
 
-server.listen(PORT, LOCAL_ADDRESS, function () {
-  const address = server.address();
-  console.log('server listening at', address);
-});
-
-server.on('error', function (e) {
-  if (e.code === 'EADDRINUSE') {
-    console.log('address in use, aborting');
-  }
-  process.exit(1);
-});
+listenOrExit(server, PORT, LOCAL_ADDRESS);
 
 export default server;

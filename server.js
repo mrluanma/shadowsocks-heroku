@@ -4,7 +4,7 @@ import http from 'http';
 import {WebSocketServer, createWebSocketStream} from 'ws';
 import parseArgs from 'minimist';
 import {Encryptor, deriveMasterKey} from './encrypt.js';
-import {parseAddr, readChunk, pipeLogged} from './utils.js';
+import {parseAddr, readChunk, pipeLogged, listenOrExit} from './utils.js';
 
 const options = {
   alias: {
@@ -85,16 +85,6 @@ wsserver.on('connection', async (ws) => {
   pipeLogged('server', remote, encryptor.encryptStream(), conn);
 });
 
-server.listen(PORT, LOCAL_ADDRESS, function () {
-  const address = server.address();
-  console.log('server listening at', address);
-});
-
-server.on('error', function (e) {
-  if (e.code === 'EADDRINUSE') {
-    console.log('address in use, aborting');
-  }
-  process.exit(1);
-});
+listenOrExit(server, PORT, LOCAL_ADDRESS);
 
 export default server;
