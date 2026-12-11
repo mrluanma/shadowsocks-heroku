@@ -4,7 +4,7 @@ import WebSocket, {createWebSocketStream} from 'ws';
 import parseArgs from 'minimist';
 import {HttpsProxyAgent} from 'https-proxy-agent';
 import {Encryptor, deriveMasterKey} from './encrypt.js';
-import {inetNtoa, addrHeader, readChunk, pipeLogged} from './utils.js';
+import {addrHeader, parseAddr, readChunk, pipeLogged} from './utils.js';
 
 const options = {
   alias: {
@@ -23,19 +23,15 @@ const options = {
 };
 
 const configFromArgs = parseArgs(process.argv.slice(2), options);
-const configContent = fs.readFileSync(configFromArgs.config_file);
-const config = JSON.parse(configContent);
-for (let k in configFromArgs) {
-  const v = configFromArgs[k];
-  config[k] = v;
-}
+const config = JSON.parse(fs.readFileSync(configFromArgs.config_file));
+Object.assign(config, configFromArgs);
 
 let SERVER = config.server;
 const REMOTE_PORT = config.remote_port;
 const LOCAL_ADDRESS = config.local_address;
 const PORT = config.local_port;
 const KEY = deriveMasterKey(config.password);
-let METHOD = config.method;
+const METHOD = config.method;
 const timeout = Math.floor(config.timeout * 1000);
 const MAX_PAYLOAD = 256 * 1024;
 const HTTPPROXY = process.env.http_proxy;
@@ -143,42 +139,22 @@ async function socksHandshake(conn, data) {
     return null;
   }
   const cmd = data[1];
-  const addrtype = data[3];
   if (cmd !== 1) {
     console.log('unsupported cmd:', cmd);
     conn.write(Buffer.from([5, 7, 0, 1, 0, 0, 0, 0, 0, 0]));
     conn.end();
     return null;
   }
-  // read address and port
-  let host, port;
-  if (addrtype === 1 || addrtype === 4) {
-    // ipv4 / ipv6
-    const n = addrtype === 1 ? 4 : 16;
-    if (data.length < 4 + n + 2) {
-      conn.end();
-      return null;
-    }
-    host = inetNtoa(addrtype === 1 ? 4 : 6, data.subarray(4, 4 + n));
-    port = data.readUInt16BE(4 + n);
-  } else if (addrtype === 3) {
-    // domain name
-    const n = data[4];
-    if (data.length < 5 + n + 2) {
-      conn.end();
-      return null;
-    }
-    host = data.subarray(5, 5 + n).toString('latin1');
-    port = data.readUInt16BE(5 + n);
-  } else {
-    console.log('unsupported addrtype:', addrtype);
+  const addr = parseAddr(data, 3);
+  if (!addr) {
+    console.log('unsupported addrtype:', data[3]);
     conn.end();
     return null;
   }
   const reply = Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
-  reply.writeUInt16BE(port, 8);
+  reply.writeUInt16BE(addr[1], 8);
   conn.write(reply);
-  return [host, port, data.subarray(3)];
+  return [addr[0], addr[1], data.subarray(3)];
 }
 
 const server = net.createServer(async (conn) => {
@@ -187,13 +163,12 @@ const server = net.createServer(async (conn) => {
     console.log('concurrent connections:', count);
   });
   const encryptor = Encryptor.client(KEY, METHOD);
-  let ws;
   const aServer = getServer();
 
   conn.on('error', (err) => console.error(`local: ${err}`));
   conn.setTimeout(timeout, () => conn.destroy());
 
-  let data = await readChunk(conn);
+  const data = await readChunk(conn);
   if (!data) {
     conn.end();
     return;
@@ -206,7 +181,7 @@ const server = net.createServer(async (conn) => {
   if (!res) return;
   const [remoteAddr, remotePort, toRemote] = res;
 
-  ws = new WebSocket(aServer, {
+  const ws = new WebSocket(aServer, {
     protocol: 'binary',
     agent: HTTPPROXY ? new HttpsProxyAgent(HTTPPROXY) : undefined,
     maxPayload: MAX_PAYLOAD,
@@ -216,7 +191,7 @@ const server = net.createServer(async (conn) => {
 
   const wss = createWebSocketStream(ws);
   wss.on('error', (err) => console.error(`local: ${err}`));
-  console.log(`connecting ${remoteAddr} via ${aServer}`);
+  console.log(`connecting ${remoteAddr}:${remotePort} via ${aServer}`);
 
   conn.unshift(toRemote);
   pipeLogged('local', conn, encryptor.encryptStream(), wss);

@@ -13,6 +13,30 @@ export function inetNtoa(family, buf) {
   }
 }
 
+// parse [atyp][addr][port] at offset `off`; returns [host, port, end] or null
+export function parseAddr(data, off) {
+  const type = data[off];
+  if (type === 1 || type === 4) {
+    const n = type === 1 ? 4 : 16;
+    if (data.length < off + 1 + n + 2) return null;
+    return [
+      inetNtoa(type === 1 ? 4 : 6, data.subarray(off + 1, off + 1 + n)),
+      data.readUInt16BE(off + 1 + n),
+      off + 1 + n + 2,
+    ];
+  }
+  if (type === 3) {
+    const n = data[off + 1];
+    if (data.length < off + 2 + n + 2) return null;
+    return [
+      data.subarray(off + 2, off + 2 + n).toString('latin1'),
+      data.readUInt16BE(off + 2 + n),
+      off + 2 + n + 2,
+    ];
+  }
+  return null;
+}
+
 export function addrHeader(host, port) {
   let head;
   if (net.isIPv4(host)) {

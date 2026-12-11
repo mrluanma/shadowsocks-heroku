@@ -4,7 +4,7 @@ import http from 'http';
 import {WebSocketServer, createWebSocketStream} from 'ws';
 import parseArgs from 'minimist';
 import {Encryptor, deriveMasterKey} from './encrypt.js';
-import {inetNtoa, readChunk, pipeLogged} from './utils.js';
+import {parseAddr, readChunk, pipeLogged} from './utils.js';
 
 const options = {
   alias: {
@@ -21,29 +21,21 @@ const options = {
 };
 
 const configFromArgs = parseArgs(process.argv.slice(2), options);
-const configFile = configFromArgs.config_file;
-const configContent = fs.readFileSync(configFile);
-const config = JSON.parse(configContent);
+const config = JSON.parse(fs.readFileSync(configFromArgs.config_file));
 
-if (process.env.PORT) {
-  config['remote_port'] = +process.env.PORT;
+for (const [env, key] of [
+  ['PORT', 'remote_port'],
+  ['KEY', 'password'],
+  ['METHOD', 'method'],
+]) {
+  if (process.env[env]) config[key] = +process.env[env] || process.env[env];
 }
-if (process.env.KEY) {
-  config['password'] = process.env.KEY;
-}
-if (process.env.METHOD) {
-  config['method'] = process.env.METHOD;
-}
-
-for (let k in configFromArgs) {
-  const v = configFromArgs[k];
-  config[k] = v;
-}
+Object.assign(config, configFromArgs);
 
 const LOCAL_ADDRESS = config.local_address;
 const PORT = config.remote_port;
 const KEY = deriveMasterKey(config.password);
-let METHOD = config.method;
+const METHOD = config.method;
 const timeout = Math.floor(config.timeout * 1000);
 const MAX_PAYLOAD = 256 * 1024;
 
@@ -63,8 +55,6 @@ const wsserver = new WebSocketServer({
 wsserver.on('connection', async (ws) => {
   console.log('concurrent connections:', wsserver.clients.size);
   const encryptor = Encryptor.server(KEY, METHOD);
-  let remoteAddr;
-  let remotePort;
 
   ws.on('error', (err) => console.error(`server: ${err}`));
 
@@ -73,59 +63,21 @@ wsserver.on('connection', async (ws) => {
   const readable = conn.pipe(encryptor.decryptStream());
   readable.on('error', (e) => console.error(`server: ${e}`));
 
-  let data = await readChunk(readable);
-  if (!data) {
+  const data = await readChunk(readable);
+  const addr = data && parseAddr(data, 0);
+  if (!addr) {
+    console.warn(`invalid addr header (type ${data && data[0]})`);
     conn.end();
     return;
   }
-
-  let headerLength = 2;
-  if (data.length < headerLength) {
-    conn.end();
-    return;
-  }
-  const addrtype = data[0];
-  if (![1, 3, 4].includes(addrtype)) {
-    console.warn(`unsupported addrtype: ${addrtype}`);
-    conn.end();
-    return;
-  }
-  // read address and port
-  if (addrtype === 1) {
-    // ipv4
-    headerLength = 1 + 4 + 2;
-    if (data.length < headerLength) {
-      conn.end();
-      return;
-    }
-    remoteAddr = inetNtoa(4, data.subarray(1, 5));
-    remotePort = data.readUInt16BE(5);
-  } else if (addrtype === 4) {
-    // ipv6
-    headerLength = 1 + 16 + 2;
-    if (data.length < headerLength) {
-      conn.end();
-      return;
-    }
-    remoteAddr = inetNtoa(6, data.subarray(1, 17));
-    remotePort = data.readUInt16BE(17);
-  } else {
-    let addrLen = data[1];
-    headerLength = 2 + addrLen + 2;
-    if (data.length < headerLength) {
-      conn.end();
-      return;
-    }
-    remoteAddr = data.subarray(2, 2 + addrLen).toString('binary');
-    remotePort = data.readUInt16BE(2 + addrLen);
-  }
+  const [remoteAddr, remotePort, headerLength] = addr;
 
   const remote = net.connect(remotePort, remoteAddr);
 
   remote.on('error', (err) => console.error(`server: ${err}`));
   remote.setTimeout(timeout, () => remote.destroy());
 
-  console.log('connecting', remoteAddr);
+  console.log('connecting', `${remoteAddr}:${remotePort}`);
   if (data.length > headerLength) {
     readable.unshift(data.subarray(headerLength));
   }
