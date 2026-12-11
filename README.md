@@ -1,10 +1,27 @@
 # shadowsocks-heroku
 
-shadowsocks-heroku is a lightweight tunnel proxy which can help you get through firewalls. It is a port of [shadowsocks](https://github.com/clowwindy/shadowsocks), but through a different protocol.
+shadowsocks-heroku is a lightweight tunnel proxy which can help you get through firewalls. It started as a port of [shadowsocks](https://github.com/clowwindy/shadowsocks), but through a different protocol.
 
 shadowsocks-heroku uses WebSocket instead of raw sockets, so it can be deployed on [Heroku](https://www.heroku.com/).
 
-Notice that the protocol is INCOMPATIBLE with shadowsocks.
+The protocol is INCOMPATIBLE with shadowsocks. It is an AEAD record
+protocol: the password is stretched once at startup with scrypt, each
+connection mixes in a random client salt via HKDF to produce
+direction-separated keys, and traffic is carried in length-prefixed
+records authenticated with AES-256-GCM or ChaCha20-Poly1305.
+
+The local side auto-detects the proxy protocol on its listen port:
+SOCKS5 (no-auth, CONNECT only) and HTTP CONNECT are both accepted.
+
+## Local development
+
+```
+$ npm install
+$ npm test
+```
+
+`npm test` starts both ends locally and fetches a page through each
+proxy protocol.
 
 ## Heroku
 
@@ -32,10 +49,10 @@ To git@heroku.com:still-tor-8707.git
 Set a few configs:
 
 ```
-$ heroku config:set METHOD=aes-128-cfb KEY=foobar
+$ heroku config:set METHOD=aes-256-gcm KEY=foobar
 Setting config vars and restarting still-tor-8707... done, v11
 KEY:    foobar
-METHOD: aes-128-cfb
+METHOD: aes-256-gcm
 ```
 
 Install project dependencies with `npm install`:
@@ -48,15 +65,40 @@ $ npm install
 Then run:
 
 ```
-$ node local.js -s ws://still-tor-8707.herokuapp.com -l 1080 -m aes-128-cfb -k foobar -r 80
+$ node local.js -s wss://still-tor-8707.herokuapp.com -l 1080 -m aes-256-gcm -k foobar -r 443
 server listening at { address: '127.0.0.1', family: 'IPv4', port: 1080 }
 ```
 
-Change proxy settings of your browser into:
+Then point your browser or tools at either proxy protocol on port 1080:
 
 ```
-SOCKS5 127.0.0.1:1080
+SOCKS5       127.0.0.1:1080
+HTTP CONNECT 127.0.0.1:1080   (e.g. curl --proxy http://127.0.0.1:1080)
 ```
+
+### Configuration
+
+`config.json` holds the defaults; command-line flags (`-s` server,
+`-l` local port, `-r` remote port, `-k` password, `-m` method,
+`-b` local address, `-c` config file) override it. On the server,
+`PORT`, `KEY`, and `METHOD` environment variables take precedence.
+
+| Option          | Meaning                                  |
+| --------------- | ---------------------------------------- |
+| `server`        | `ws(s)://` upstream URL (client only)    |
+| `local_address` | listen address                           |
+| `local_port`    | listen port (client only)                |
+| `remote_port`   | upstream port; `PORT` env wins on server |
+| `password`      | shared secret; `KEY` env wins on server  |
+| `method`        | cipher; `METHOD` env wins on server      |
+| `timeout`       | idle socket timeout in seconds           |
+
+If `http_proxy` is set, the client routes its WebSocket through that
+HTTP proxy.
+
+**Change the default password.** `config.json` ships a placeholder;
+anyone who deploys without setting `KEY` runs a proxy with a publicly
+known key.
 
 ### Troubleshooting
 
