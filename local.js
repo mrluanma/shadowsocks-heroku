@@ -67,7 +67,7 @@ const getServer = function () {
   }
 };
 
-var server = net.createServer(async (conn) => {
+const server = net.createServer(async (conn) => {
   console.log('local connected');
   server.getConnections(function (err, count) {
     console.log('concurrent connections:', count);
