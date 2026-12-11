@@ -4,7 +4,13 @@ import http from 'http';
 import {WebSocketServer, createWebSocketStream} from 'ws';
 import parseArgs from 'minimist';
 import {Encryptor, deriveMasterKey} from './encrypt.js';
-import {parseAddr, readChunk, pipeLogged, listenOrExit} from './utils.js';
+import {
+  parseAddr,
+  readChunk,
+  pipeLogged,
+  listenOrExit,
+  logError,
+} from './utils.js';
 
 const options = {
   alias: {
@@ -56,12 +62,12 @@ wsserver.on('connection', async (ws) => {
   console.log('concurrent connections:', wsserver.clients.size);
   const encryptor = Encryptor.server(KEY, METHOD);
 
-  ws.on('error', (err) => console.error(`server: ${err}`));
+  ws.on('error', logError('server'));
 
   const conn = createWebSocketStream(ws);
-  conn.on('error', (err) => console.error(`server: ${err}`));
+  conn.on('error', logError('server'));
   const readable = conn.pipe(encryptor.decryptStream());
-  readable.on('error', (e) => console.error(`server: ${e}`));
+  readable.on('error', logError('server'));
 
   const data = await readChunk(readable);
   const addr = data && parseAddr(data, 0);
@@ -74,7 +80,7 @@ wsserver.on('connection', async (ws) => {
 
   const remote = net.connect(remotePort, remoteAddr);
 
-  remote.on('error', (err) => console.error(`server: ${err}`));
+  remote.on('error', logError('server'));
   remote.setTimeout(timeout, () => remote.destroy());
 
   console.log('connecting', `${remoteAddr}:${remotePort}`);

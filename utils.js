@@ -86,9 +86,15 @@ export function listenOrExit(server, ...args) {
   );
 }
 
+export function logError(tag) {
+  return (e) => {
+    if (e.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error(`${tag}: ${e}`);
+  };
+}
+
 export function pipeLogged(tag, ...streams) {
   pipeline(...streams).catch((e) => {
-    if (e.name !== 'AbortError') console.error(`${tag}: ${e}`);
+    if (e.name !== 'AbortError') logError(tag)(e);
     for (const s of streams) s.destroy();
   });
 }

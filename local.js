@@ -10,6 +10,7 @@ import {
   readChunk,
   pipeLogged,
   listenOrExit,
+  logError,
 } from './utils.js';
 
 const options = {
@@ -150,7 +151,7 @@ const server = net.createServer(async (conn) => {
   });
   const encryptor = Encryptor.client(KEY, METHOD);
 
-  conn.on('error', (err) => console.error(`local: ${err}`));
+  conn.on('error', logError('local'));
   conn.setTimeout(timeout, () => conn.destroy());
 
   const data = await readChunk(conn);
@@ -169,10 +170,10 @@ const server = net.createServer(async (conn) => {
     maxPayload: MAX_PAYLOAD,
   });
 
-  ws.on('error', (err) => console.error(`local: ${err}`));
+  ws.on('error', logError('local'));
 
   const wss = createWebSocketStream(ws);
-  wss.on('error', (err) => console.error(`local: ${err}`));
+  wss.on('error', logError('local'));
   console.log(`connecting ${remoteAddr}:${remotePort} via ${SERVER}`);
 
   conn.unshift(toRemote);
