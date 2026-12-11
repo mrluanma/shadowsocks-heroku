@@ -80,6 +80,7 @@ var server = net.createServer(async (conn) => {
   const aServer = getServer();
 
   conn.on('error', (err) => console.error(`local: ${err}`));
+  conn.setTimeout(timeout, () => conn.destroy());
 
   let data = await conn.read();
   while (!data) {

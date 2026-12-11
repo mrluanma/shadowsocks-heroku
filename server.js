@@ -45,6 +45,7 @@ const LOCAL_ADDRESS = config.local_address;
 const PORT = config.remote_port;
 const KEY = config.password;
 let METHOD = config.method;
+const timeout = Math.floor(config.timeout * 1000);
 
 const server = http.createServer(function (_, res) {
   res.writeHead(200, {'Content-Type': 'text/plain'});
@@ -125,6 +126,7 @@ wsserver.on('connection', async (ws) => {
   const remote = net.connect(remotePort, remoteAddr);
 
   remote.on('error', (err) => console.error(`server: ${err}`));
+  remote.setTimeout(timeout, () => remote.destroy());
 
   console.log('connecting', remoteAddr);
   if (data.length > headerLength) {
