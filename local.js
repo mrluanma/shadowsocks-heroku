@@ -119,7 +119,10 @@ const server = net.createServer(async (conn) => {
   const addrtype = data[3];
   if (cmd !== 1) {
     console.log('unsupported cmd:', cmd);
-    const reply = Buffer.from('\u0005\u0007\u0000\u0001\u0000\u0000\u0000\u0000\u0000\u0000', 'binary');
+    const reply = Buffer.from(
+      '\u0005\u0007\u0000\u0001\u0000\u0000\u0000\u0000\u0000\u0000',
+      'binary',
+    );
     conn.write(reply);
     conn.end();
     return;
