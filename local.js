@@ -143,7 +143,7 @@ var server = net.createServer(async (conn) => {
     }
     remoteAddr = inetNtoa(4, data.subarray(4, 8));
     addrToSend += data.subarray(4, 10).toString('binary');
-    remotePort = new DataView(data.buffer).getUint16(8);
+    remotePort = data.readUInt16BE(8);
   } else if (addrtype === 4) {
     // ipv6
     headerLength = 4 + 16 + 2;
@@ -153,7 +153,7 @@ var server = net.createServer(async (conn) => {
     }
     remoteAddr = inetNtoa(6, Buffer.from(data.subarray(4, 20)));
     addrToSend += data.subarray(4, 22).toString('binary');
-    remotePort = new DataView(data.buffer).getUint16(20);
+    remotePort = data.readUInt16BE(20);
   } else {
     const addrLen = data[4];
     headerLength = 5 + addrLen + 2;
@@ -163,7 +163,7 @@ var server = net.createServer(async (conn) => {
     }
     remoteAddr = new TextDecoder().decode(data.subarray(5, 5 + addrLen));
     addrToSend += data.subarray(4, 5 + addrLen + 2).toString('binary');
-    remotePort = new DataView(data.buffer).getUint16(5 + addrLen);
+    remotePort = data.readUInt16BE(5 + addrLen);
   }
   let buf = Buffer.alloc(10);
   buf.write('\u0005\u0000\u0000\u0001', 0, 4, 'binary');
